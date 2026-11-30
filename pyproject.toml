@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "revenant-rehearsal"
+version = "0.1.0"
+description = "Rehearse a stateful release rollback before merge."
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.10,<3", "PyYAML>=6.0.1,<7"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+revenant = "revenant.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["revenant"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

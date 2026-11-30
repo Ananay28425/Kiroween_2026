@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Revenant Rollback Results Viewer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #fff;
+        }
+        
+        h2 {
+            color: #a0a0b0;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .comparison {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+        
+        @media (max-width: 800px) {
+            .comparison {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .panel {
+            background: #16213e;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        .panel.failed {
+            border: 2px solid #e74c3c;
+        }
+        
+        .panel.passed {
+            border: 2px solid #27ae60;
+        }
+        
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #2a3f5f;
+        }
+        
+        .panel-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+        
+        .verdict {
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        
+        .verdict.failed {
+            background: #e74c3c;
+            color: #fff;
+        }
+        
+        .verdict.passed {
+            background: #27ae60;
+            color: #fff;
+        }
+        
+        .case-card {
+            background: #0f1629;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 15px;
+        }
+        
+        .case-name {
+            font-weight: 600;
+            color: #6c8cc7;
+            margin-bottom: 12px;
+            font-size: 1rem;
+        }
+        
+        .result-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid #1e2a45;
+        }
+        
+        .result-row:last-child {
+            border-bottom: none;
+        }
+        
+        .result-label {
+            color: #8892a8;
+        }
+        
+        .result-value {
+            font-weight: 600;
+            font-family: 'Monaco', 'Menlo', monospace;
+        }
+        
+        .result-value.expected {
+            color: #3498db;
+        }
+        
+        .result-value.observed {
+            color: #e67e22;
+        }
+        
+        .result-value.status {
+            color: #9b59b6;
+        }
+        
+        .result-value.mismatch {
+            color: #e74c3c;
+        }
+        
+        .result-value.match {
+            color: #27ae60;
+        }
+        
+        .inspect-toggle {
+            background: #2a3f5f;
+            border: none;
+            color: #8fa8c8;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s ease;
+            margin-top: 10px;
+        }
+        
+        .inspect-toggle:hover {
+            background: #3a5070;
+            color: #fff;
+        }
+        
+        .inspect-toggle.active {
+            background: #3498db;
+            color: #fff;
+        }
+        
+        .stored-fields {
+            display: none;
+            background: #0d1525;
+            border-radius: 6px;
+            padding: 15px;
+            margin-top: 15px;
+            border: 1px solid #2a3f5f;
+        }
+        
+        .stored-fields.visible {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .stored-title {
+            font-size: 0.8rem;
+            color: #6c8cc7;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .stored-field {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 0.85rem;
+        }
+        
+        .stored-field-key {
+            color: #8892a8;
+        }
+        
+        .stored-field-value {
+            color: #27ae60;
+        }
+        
+        .summary {
+            background: linear-gradient(135deg, #1e3a5f 0%, #16213e 100%);
+            border-radius: 12px;
+            padding: 30px;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .summary h2 {
+            color: #fff;
+            margin-bottom: 20px;
+        }
+        
+        .impact-text {
+            font-size: 1.4rem;
+            line-height: 1.6;
+        }
+        
+        .impact-highlight {
+            color: #e74c3c;
+            font-weight: 700;
+        }
+        
+        .impact-fixed {
+            color: #27ae60;
+            font-weight: 700;
+        }
+        
+        .phase-badge {
+            display: inline-block;
+            background: #34495e;
+            padding: 3px 10px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin-left: 10px;
+            color: #a0a0b0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔄 Revenant Rollback Results</h1>
+        
+        <div class="summary">
+            <h2>Business Impact Analysis</h2>
+            <p class="impact-text">
+                A <span class="impact-highlight">$49.00 order</span> appeared as 
+                <span class="impact-highlight">$0.00</span> after rollback, 
+                but the fix restored it to 
+                <span class="impact-fixed">$49.00</span>
+            </p>
+        </div>
+        
+        <div class="comparison">
+            <!-- Failed View -->
+            <div class="panel failed">
+                <div class="panel-header">
+                    <span class="panel-title">❌ Failed Rollback (order.json)</span>
+                    <span class="verdict failed">incompatible</span>
+                </div>
+                
+                <div id="failed-cases"></div>
+            </div>
+            
+            <!-- Passed View -->
+            <div class="panel passed">
+                <div class="panel-header">
+                    <span class="panel-title">✅ Corrected Rollout (order-activate.json)</span>
+                    <span class="verdict passed">passed</span>
+                </div>
+                
+                <div id="passed-cases"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Load both report files
+        Promise.all([
+            fetch('artifacts/order.json').then(r => r.json()),
+            fetch('artifacts/order-activate.json').then(r => r.json())
+        ]).then(([failedReport, passedReport]) => {
+            renderCases('failed-cases', failedReport);
+            renderCases('passed-cases', passedReport);
+        });
+        
+        function renderCases(containerId, report) {
+            const container = document.getElementById(containerId);
+            const rollbackCase = report.cases.find(c => c.name === 'rollback');
+            
+            if (!rollbackCase) {
+                container.innerHTML = '<p>No rollback case found</p>';
+                return;
+            }
+            
+            const statusClass = rollbackCase.status === 'passed' ? 'match' : 'mismatch';
+            const amountAssertion = rollbackCase.assertions.find(a => a.field === 'amount_minor');
+            
+            const expected = amountAssertion ? amountAssertion.expected : 'N/A';
+            const observed = amountAssertion ? amountAssertion.observed : 'N/A';
+            
+            container.innerHTML = `
+                <div class="case-card">
+                    <div class="case-name">
+                        Rollback Test Case
+                        <span class="phase-badge">${rollbackCase.phase}</span>
+                    </div>
+                    
+                    <div class="result-row">
+                        <span class="result-label">Expected Amount</span>
+                        <span class="result-value expected">$${(expected / 100).toFixed(2)} (${expected} cents)</span>
+                    </div>
+                    
+                    <div class="result-row">
+                        <span class="result-label">Observed Amount</span>
+                        <span class="result-value observed ${statusClass}">$${(observed / 100).toFixed(2)} (${observed} cents)</span>
+                    </div>
+                    
+                    <div class="result-row">
+                        <span class="result-label">HTTP Status</span>
+                        <span class="result-value status">${rollbackCase.expected_status}</span>
+                    </div>
+                    
+                    <div class="result-row">
+                        <span class="result-label">Verdict</span>
+                        <span class="result-value ${statusClass}">${rollbackCase.status.toUpperCase()}</span>
+                    </div>
+                    
+                    <button class="inspect-toggle" onclick="toggleStored(this)">
+                        👁️ Inspect Stored Fields
+                    </button>
+                    
+                    <div class="stored-fields">
+                        <div class="stored-title">What the Writer Persisted</div>
+                        ${Object.entries(rollbackCase.stored).map(([key, value]) => `
+                            <div class="stored-field">
+                                <span class="stored-field-key">${key}:</span>
+                                <span class="stored-field-value">${JSON.stringify(value)}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+        
+        function toggleStored(button) {
+            button.classList.toggle('active');
+            const storedDiv = button.nextElementSibling;
+            storedDiv.classList.toggle('visible');
+            button.textContent = storedDiv.classList.contains('visible') 
+                ? '👁️ Hide Stored Fields' 
+                : '👁️ Inspect Stored Fields';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+name: Revenant rehearsal
+
+'on':
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Rehearsal to run
+        type: choice
+        default: acceptance
+        options:
+          - acceptance
+          - order
+          - order-prepare
+          - order-activate
+          - django-affected
+          - django-fixed
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REVENANT_SCENARIO: ${{ inputs.scenario || 'acceptance' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Revenant
+        run: python -m pip install -e '.[test]'
+
+      - name: Build fixture images
+        shell: bash
+        run: |
+          case "$REVENANT_SCENARIO" in
+            acceptance) suite=all ;;
+            order|order-prepare|order-activate) suite=order ;;
+            django-affected|django-fixed) suite=django ;;
+            *) printf 'Unknown rehearsal scenario\n' >&2; exit 2 ;;
+          esac
+          python tools/build_scenarios.py "$suite" --archive artifacts/fixture-images.tar
+          docker info --format 'Docker Engine {{.ServerVersion}}, storage driver {{.Driver}}' > artifacts/docker-runtime.txt
+
+      - name: Verify reference rehearsals and replay
+        if: env.REVENANT_SCENARIO == 'acceptance'
+        env:
+          REVENANT_DOCKER_TESTS: ${{ github.workspace }}/artifacts
+        run: python -m pytest -q
+
+      - name: Report compatibility verdict
+        if: env.REVENANT_SCENARIO != 'acceptance'
+        shell: bash
+        run: |
+          revenant run \
+            --manifest "artifacts/scenarios/${REVENANT_SCENARIO}.yaml" \
+            --report "artifacts/${REVENANT_SCENARIO}.json"
+
+      - name: Summarize evidence
+        if: ${{ success() || failure() }}
+        run: python tools/ci_summary.py artifacts "$REVENANT_SCENARIO" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports, replay inputs, and fixture images
+        if: ${{ success() || failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: revenant-evidence
+          path: |
+            artifacts/*.json
+            artifacts/fixture-images.tar
+            artifacts/docker-runtime.txt
+          if-no-files-found: warn
+          retention-days: 90
