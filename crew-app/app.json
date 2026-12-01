@@ -1,0 +1,19 @@
+{
+  "name": "revenant-rollback-review",
+  "version": "0.1.0",
+  "displayName": "Revenant",
+  "description": "Review stateful rollback rehearsals and inspect the data behind the verdict.",
+  "author": "Revenant contributors",
+  "tags": ["rollback", "release-engineering", "testing"],
+  "ui": {
+    "entry": "dist/index.mjs",
+    "pages": [
+      {
+        "route": "/apps/revenant-rollback-review",
+        "label": "Revenant",
+        "icon": "RefreshCw",
+        "mountFunction": "mount"
+      }
+    ]
+  }
+}

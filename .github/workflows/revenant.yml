@@ -39,6 +39,9 @@ jobs:
       - name: Install Revenant
         run: python -m pip install -e '.[test]'
 
+      - name: Verify Crew dashboard bundle
+        run: python tools/build_crew_app.py --check
+
       - name: Build fixture images
         shell: bash
         run: |

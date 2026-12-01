@@ -9,3 +9,6 @@ __pycache__/
 artifacts/
 build/
 dist/
+!crew-app/ui/dist/
+crew-app/ui/dist/*
+!crew-app/ui/dist/index.mjs

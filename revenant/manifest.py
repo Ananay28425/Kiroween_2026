@@ -11,6 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, f
 
 Scalar = str | int | float | bool | None
 Name = Annotated[str, Field(pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")]
+Selector = Annotated[str, Field(
+    max_length=512,
+    pattern=r"^(?:[a-zA-Z_][a-zA-Z0-9_]{0,63}|(?:/(?:[^~/\x00-\x1f\x7f]|~[01])*)+)$",
+)]
 Status = Annotated[int, Field(ge=100, le=599)]
 IMAGE_PATTERN = re.compile(r"(?:[a-z0-9][a-z0-9./:_-]*@)?sha256:[0-9a-f]{64}", re.ASCII)
 MAX_MANIFEST_BYTES = 128 * 1024
@@ -58,11 +62,11 @@ class Operation(StrictModel):
 
 class Write(Operation):
     fixture: dict[str, JsonValue]
-    record_ref_field: Name
+    record_ref_field: Selector
 
 
 class Read(Operation):
-    assertions: Annotated[dict[Name, Scalar], Field(min_length=1, max_length=32)]
+    assertions: Annotated[dict[Selector, Scalar], Field(min_length=1, max_length=32)]
 
     @field_validator("path")
     @classmethod

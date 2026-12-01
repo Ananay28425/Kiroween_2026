@@ -1,44 +1,167 @@
 # Revenant
 
-Revenant checks whether a rollback release can still read the business values a candidate writes. Each run exercises two same-version controls, an upgrade, and a rollback. Every case hands the same committed record from writer to reader in its own disposable PostgreSQL database.
+Test a rollback before you need one. Revenant runs two service releases against disposable PostgreSQL state and checks whether each release can read data written by the other. Run it locally, from Kiro, or in CI. Review the same evidence in a browser or Kiro Crew.
 
-## Run a rehearsal
+Built for backend engineers who change persisted data formats, release engineers and SREs who own rollback plans, and platform teams that want an executable compatibility check on pull requests.
 
-Use Python 3.10 or later and a running Linux Docker engine. The fixture builder needs access to Docker Hub and PyPI. The rehearsal itself uses preloaded images and an internal Docker network.
+## Why we built it
+
+A healthy rollback can still break what customers see. The old application starts and passes its health check, but it can no longer interpret records written by the candidate. Amazon documents this failure mode using a release that starts compressing persisted data. Once the new writer is active, the older reader cannot decode what it wrote. [Amazon Builders’ Library](https://aws.amazon.com/builders-library/ensuring-rollback-safety-during-deployments/)
+
+Django exposed the same problem during the 3.1 transition. The session encoding change meant that setting the documented transition hashing algorithm alone was insufficient for mixed-version deployments. Django fixed the encoding behavior in 3.1.1. Revenant reproduces this with released packages, PostgreSQL, and an adapter that stores a synthetic display preference. The fixture holds the Django 3.0.14 rollback target constant. It observes HTTP 422 from the adapter after a 3.1.0 write and recovers the preference after a 3.1.1 write. HTTP 422 is how this adapter surfaces the decode failure. [Django issue #31864](https://code.djangoproject.com/ticket/31864) · [Django 3.1.1 release notes](https://docs.djangoproject.com/en/3.1/releases/3.1.1/)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Entrypoints[Execution entry points]
+        Local[Developer terminal]
+        Power[Kiro IDE and Revenant Power]
+        CI[GitHub Actions]
+        Editor[Other editor terminal or task]
+    end
+    Local --> CLI[Revenant CLI]
+    Power -->|Terminal via Agent Skill| CLI
+    CI --> CLI
+    Editor --> CLI
+    Manifest[Service-owned YAML or JSON manifest] -->|validate or run| CLI
+    CLI --> Contract[Pydantic manifest validation]
+    CLI -->|manifest-schema| Schema[JSON Schema for editor tooling]
+    Contract -->|run or replay| Runner[Four-case runner]
+    Images[Pinned application, PostgreSQL and probe images] --> Runtime
+    Runner --> Runtime
+    subgraph Runtime[Fresh Docker resources per case]
+        direction TB
+        Probe[HTTP probe] -->|POST fixture, then GET committed record| App[Writer stops before reader starts]
+        App -->|Same database through handoff| DB[(PostgreSQL with disposable volume)]
+        DB -->|Read-only snapshot with explicit fields| Evidence[Stored record evidence]
+    end
+    Runtime -->|HTTP responses, stored fields and cleanup outcome| Runner
+    Runner -->|Verdict and case evidence| CLI
+    CLI -->|Exit 0, 1 or 2| Entrypoints
+    CLI -->|Write| Report[Version 1 JSON report]
+    CLI -->|Write| Inputs[Digest-addressed replay inputs]
+    Report -->|replay| CLI
+    Inputs -->|Verify digest and reload manifest| CLI
+    Report -->|Publish| Artifacts[CI summary and downloadable artifacts]
+    Inputs -->|Publish| Artifacts
+    Report -->|Local file import| Browser[Standalone report viewer]
+    Report -->|Local file import| Crew[Revenant for Kiro Crew]
+    Report -->|Read fresh report| Power
+    Recordings[Labeled recorded examples] --> Browser
+    Browser -->|Build shared viewer and recordings| Crew
+```
+
+Each case starts with a fresh database, volume, and internal Docker network. The runner bootstraps the schema, starts the writer, waits for health, posts the fixture, and captures the committed record reference. It snapshots explicitly named database fields before stopping the writer. The reader starts against that same database. The runner fetches the record, checks the expected HTTP status and typed values, then tears down the case.
+
+| Case | Writer | Reader | What it checks |
+| --- | --- | --- | --- |
+| Baseline control | Rollback target | Rollback target | The earlier release reads its own writes. |
+| Candidate control | Candidate | Candidate | The candidate reads its own writes. |
+| Upgrade | Rollback target | Candidate | The candidate reads earlier data. |
+| Rollback | Candidate | Rollback target | The rollback target reads candidate data. |
+
+### Verdicts
+
+| Exit | Verdict | Meaning |
+| --- | --- | --- |
+| `0` | Passed | Both controls and both cross-version cases passed. |
+| `1` | Incompatible | Both controls passed and a cross-version case mismatched. |
+| `2` | Inconclusive | A control failed, the run was interrupted, or setup, execution, or cleanup could not complete. Invalid manifests also exit 2. |
+
+A verdict covers the specific manifest, image pair, and fixture. Use a separate manifest per scenario to exercise more records, schema assumptions, and release pairs.
+
+## Revenant
+
+### Run a reference scenario
+
+Use Python 3.10 or later and a running Linux Docker engine. Fixture image builds need access to Docker Hub and PyPI. Rehearsals use preloaded images. Add `--platform linux/arm64` to the fixture build on an ARM64 Linux Docker engine.
 
 ```sh
 python -m pip install -e ".[test]"
 python tools/build_scenarios.py all
-revenant run --manifest artifacts/scenarios/django-affected.yaml --report artifacts/django-affected.json
-revenant run --manifest artifacts/scenarios/django-fixed.yaml --report artifacts/django-fixed.json
-revenant run --manifest artifacts/scenarios/order.yaml --report artifacts/order.json
-revenant replay --report artifacts/order.json
+revenant validate --manifest artifacts/scenarios/django-affected.yaml
+revenant run --manifest artifacts/scenarios/django-affected.yaml
+revenant run --manifest artifacts/scenarios/django-fixed.yaml
 ```
 
-Use `--platform linux/arm64` when building on an ARM64 Docker engine. Keep the report and its `inputs-*.json` file together and retain the referenced Docker images. Run the report’s replay command from the report directory. Replay writes a new report linked to the original run.
+`run` prints the report path and defaults to `artifacts/runs/<run-id>.json`. Inspect one or two reports at once in the [browser viewer](report-viewer.html). Open the HTML from a downloaded checkout to use it offline. Its order and Django recordings are also available before you run Docker.
 
-| Manifest | Expected exit | Expected result |
+| Reference manifest | Expected exit | Observed behavior in the fixture |
 | --- | --- | --- |
-| `django-affected.yaml` | 1 | The Django 3.1.0 writer persists a session the 3.0.14 reader cannot decode. Both same-version controls pass. |
-| `django-fixed.yaml` | 0 | The 3.1.1 writer uses the compatible encoding and the same old reader recovers the preference. |
-| `order.yaml` | 1 | Both releases pass their controls. The rollback reader returns HTTP 200 and reports USD 0.00 for an order worth USD 49.00. |
-| `order-prepare.yaml` | 0 | The prepared release can read both encodings and continues writing the original one. |
-| `order-activate.yaml` | 0 | The prepared rollback target can read the newly activated encoding. |
+| `django-affected.yaml` | `1` | Django 3.0.14 cannot recover the preference written by 3.1.0. |
+| `django-fixed.yaml` | `0` | The same reader recovers the preference written by 3.1.1. |
+| `order.yaml` | `1` | The rollback reader returns HTTP 200 with the wrong amount. |
+| `order-prepare.yaml` | `0` | Prepare the reader for both formats while retaining the original write format. |
+| `order-activate.yaml` | `0` | Activate the new write format after deploying the prepared reader. |
 
-Exit 2 means the evidence is inconclusive. The report identifies the failing phase and retains any completed cases. The Django reference fixture uses released packages and synthetic data to exercise an upstream compatibility regression. Use its historical settings inside the disposable fixture. [Django issue #31864](https://code.djangoproject.com/ticket/31864)
+### Add a service
 
-## Add a service
+Use a version 1 manifest generated by `tools/build_scenarios.py` as a starting point. Change the scenario ID, releases, schema, synthetic fixture, and expected behavior to match your service. A scenario may test an order, a subscription, an inventory item, a session preference, or another record exposed through the same HTTP and PostgreSQL contract.
 
-Use a generated manifest as an example. Pin the rollback target, candidate, PostgreSQL and Python probe images. The app image should start an HTTP server on `REVENANT_PORT` and use the injected `REVENANT_DB_*` settings. Return HTTP 200 on the configured health path after checking database readiness. Supply a POST operation that commits the fixture and returns a string reference, a GET path containing `{record_ref}`, and typed expected values for the read. The snapshot SQL must return a single JSON object using the `:'record_ref'` parameter. Include only explicitly approved synthetic fields. Run repository-owned manifests on your trusted local or CI runner.
+1. Supply the actual rollback and candidate images. Use immutable image IDs or repository digests. Pin compatible PostgreSQL and Python probe images too.
+2. Have each service image accept `REVENANT_PORT` and the `REVENANT_DB_HOST`, `REVENANT_DB_PORT`, `REVENANT_DB_NAME`, `REVENANT_DB_USER`, and `REVENANT_DB_PASSWORD` environment variables. The health path must return HTTP 200 when the app is ready to use the database.
+3. Provide a POST endpoint that commits the fixture and returns a string reference. Provide a GET path containing `{record_ref}` to fetch that record.
+4. Set the expected HTTP statuses and business assertions. Use direct field names or [JSON Pointers](https://www.rfc-editor.org/rfc/rfc6901.html) such as `/items/0/sku` for nested fields. Expected values can be strings, integers, numbers, booleans, or null. Missing and unsupported values are distinct outcomes.
+5. Supply bootstrap SQL and a read-only snapshot `SELECT` returning a single JSON object. Bind `:'record_ref'` and allowlist only the top-level scalar fields suitable for sharing.
 
-## Run tests
+For example, an inventory adapter might return `{"record":{"sku":"SKU-784"}}` on write and expose the item under `item` on read. These operation sections fit that contract.
 
-Run `python -m pytest` for manifest, verdict, and report tests. After building all fixture images, set `REVENANT_DOCKER_TESTS` to the absolute `artifacts` directory and run the tests again to include the five Docker scenarios and replay. Docker acceptance writes the reports into that directory.
+```yaml
+write:
+  path: /items
+  status: 201
+  record_ref_field: /record/sku
+  fixture:
+    sku: SKU-784
+    units_on_hand: 275
+    discontinued: false
+read:
+  path: /items/{record_ref}
+  status: 200
+  assertions:
+    /item/sku: SKU-784
+    /item/units_on_hand: 275
+    /item/discontinued: false
+```
 
-## GitHub Actions evidence
+To try different values immediately with the bundled order service, copy `order-activate.yaml`, give it a new scenario ID, and change `write.fixture` and `read.assertions` to match. For example, use `R-784`, `184725` and `AUD`. The fixture’s HTTP contract governs which inputs are valid. The report viewer displays custom values as recorded, without inferring a currency or unit.
 
-The [Revenant rehearsal workflow](.github/workflows/revenant.yml) runs the reference acceptance suite on pull requests and pushes to `main`. Its job summary shows the actual results, including the two expected incompatibilities. A manual run can select a single scenario. That mode propagates the CLI exit code to the job, including exit 1 for an incompatible pair and exit 2 when the evidence is inconclusive.
+```sh
+revenant validate --manifest scenarios/inventory.yaml
+revenant run --manifest scenarios/inventory.yaml
+```
 
-Download the `revenant-evidence` artifact from the run. Match the Docker image store used by the run, as shown by the storage driver in `docker-runtime.txt`. Docker can assign different local IDs in its classic and containerd image stores. Load the exact application images with `docker image load -i fixture-images.tar`. Pull PostgreSQL and Python by the pinned references under `database.image.reference` and `http_client.reference` in the matching `inputs-*.json` file. Use the platform recorded in that file, then run the report’s replay command from the extracted directory.
+`validate` checks the declaration without starting Docker. `run` checks the actual images, endpoints, and database. Run reviewed manifests with synthetic data on your trusted local or CI runner.
 
-For your own service, keep the required check and its approved manifest under reviewer control. Pass the actual rollback image and the candidate built from the reviewed checkout. This repository’s acceptance workflow checks the bundled scenarios.
+### Replay and CI
+
+Use the report’s `replay_command` from the directory containing the original report and its `inputs-*.json` sidecar. Keep the referenced images available. Replay verifies the inputs digest, starts fresh containers, and writes a new report linked to the original run.
+
+The [GitHub Actions workflow](.github/workflows/revenant.yml) exercises the reference scenarios and replay. Its acceptance job checks expected failures as well as passes. Single-scenario manual runs propagate the CLI exit code. For your own release gate, run the CLI against an approved manifest with the actual rollback target and candidate images, and retain both JSON artifacts.
+
+For CI evidence replay, download the `revenant-evidence` artifact. Load `fixture-images.tar` with `docker image load -i fixture-images.tar`. Use the same Docker image store as the runner if the manifest uses local image IDs. The artifact includes the storage driver in `docker-runtime.txt`. Pull the PostgreSQL and probe images from the sidecar’s `database.image.reference` and `http_client.reference`, using its recorded platform.
+
+## Revenant Power
+
+Install the repository root as a **Custom Power** in Kiro IDE. Open the Powers panel, choose **Add Custom Power**, and import the checkout folder containing [`plugin.json`](plugin.json). Install the Python package in the active workspace environment and start Docker for live runs. [Kiro Power installation](https://kiro.dev/docs/powers/installation/)
+
+Ask Kiro, “Use Revenant to validate and rehearse `scenarios/inventory.yaml`. Which values survive rollback? Cite the run ID and show any mismatches.” Use `artifacts/scenarios/django-affected.yaml` for the bundled regression after building its images.
+
+The Power packages the [rollback rehearsal Agent Skill](skills/rollback-rehearsal/SKILL.md). Kiro calls the same CLI from the workspace and reads the report written by that invocation. The CLI determines the verdict. Kiro explains the release pair, status, observed values, and partial evidence from an inconclusive run.
+
+## Revenant for Kiro Crew
+
+In Kiro Crew, open **App Store**, install the local [`crew-app`](crew-app) folder containing `app.json`, enable **Revenant**, and open it from the sidebar. Choose **Open one or two local reports** and select the JSON files written by the CLI, Power, or CI. Expand each case to see writer, reader, HTTP statuses, assertions, and stored fields. The Customer order and Django session tabs open labeled recordings. [Kiro Crew installation and packaging](https://kiro.dev/docs/crew/apps/publishing/)
+
+Crew provides the review surface. Run rehearsals in your workspace or CI and bring the resulting files into Crew. The dashboard bundle reads files in the browser and reuses the standalone viewer. Run `python tools/build_crew_app.py` after changing the viewer or recordings, then check the generated output with `python tools/build_crew_app.py --check`.
+
+## Editor portability
+
+The integration contract is the `revenant` executable, its exit codes, version 1 YAML or JSON manifests, and version 1 JSON reports. Kiro uses Agent Plugins and Agent Skills on top of those interfaces. An editor adapter can delegate to the CLI and open the same report rather than implement Docker orchestration or verdict logic again. [Kiro Agent Plugins format](https://kiro.dev/docs/powers/)
+
+Use terminal or task integration in editors such as Zed, VS Code, IntelliJ IDEA, Cursor, or Orca where the environment offers it. Use `revenant manifest-schema` to generate JSON Schema for an editor’s file association and `revenant validate --manifest <path>` for full runtime validation of the declaration. The Agent Skill is reusable in clients that support its format. Native extensions for those editors are future work.
+
+## Verify locally
+
+Run `python -m pytest` for manifest, verdict, and report tests. For full Docker acceptance, build both reference suites, set `REVENANT_DOCKER_TESTS` to the absolute `artifacts` directory, and rerun pytest. It checks both Django writers, both phases of the prepared rollout, an independently configured AUD amount, and replay of the incompatible order.

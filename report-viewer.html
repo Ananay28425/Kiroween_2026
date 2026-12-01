@@ -1,373 +1,268 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Revenant Rollback Results Viewer</title>
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-        
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: #1a1a2e;
-            color: #eee;
-            min-height: 100vh;
-            padding: 20px;
-        }
-        
-        h1 {
-            text-align: center;
-            margin-bottom: 30px;
-            color: #fff;
-        }
-        
-        h2 {
-            color: #a0a0b0;
-            margin-bottom: 15px;
-            font-size: 1.1rem;
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-        
-        .comparison {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 30px;
-            margin-bottom: 40px;
-        }
-        
-        @media (max-width: 800px) {
-            .comparison {
-                grid-template-columns: 1fr;
-            }
-        }
-        
-        .panel {
-            background: #16213e;
-            border-radius: 12px;
-            padding: 25px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-        }
-        
-        .panel.failed {
-            border: 2px solid #e74c3c;
-        }
-        
-        .panel.passed {
-            border: 2px solid #27ae60;
-        }
-        
-        .panel-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 20px;
-            padding-bottom: 15px;
-            border-bottom: 1px solid #2a3f5f;
-        }
-        
-        .panel-title {
-            font-size: 1.3rem;
-            font-weight: 600;
-        }
-        
-        .verdict {
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-weight: 600;
-            font-size: 0.9rem;
-        }
-        
-        .verdict.failed {
-            background: #e74c3c;
-            color: #fff;
-        }
-        
-        .verdict.passed {
-            background: #27ae60;
-            color: #fff;
-        }
-        
-        .case-card {
-            background: #0f1629;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 15px;
-        }
-        
-        .case-name {
-            font-weight: 600;
-            color: #6c8cc7;
-            margin-bottom: 12px;
-            font-size: 1rem;
-        }
-        
-        .result-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 8px 0;
-            border-bottom: 1px solid #1e2a45;
-        }
-        
-        .result-row:last-child {
-            border-bottom: none;
-        }
-        
-        .result-label {
-            color: #8892a8;
-        }
-        
-        .result-value {
-            font-weight: 600;
-            font-family: 'Monaco', 'Menlo', monospace;
-        }
-        
-        .result-value.expected {
-            color: #3498db;
-        }
-        
-        .result-value.observed {
-            color: #e67e22;
-        }
-        
-        .result-value.status {
-            color: #9b59b6;
-        }
-        
-        .result-value.mismatch {
-            color: #e74c3c;
-        }
-        
-        .result-value.match {
-            color: #27ae60;
-        }
-        
-        .inspect-toggle {
-            background: #2a3f5f;
-            border: none;
-            color: #8fa8c8;
-            padding: 8px 16px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 0.85rem;
-            transition: all 0.2s ease;
-            margin-top: 10px;
-        }
-        
-        .inspect-toggle:hover {
-            background: #3a5070;
-            color: #fff;
-        }
-        
-        .inspect-toggle.active {
-            background: #3498db;
-            color: #fff;
-        }
-        
-        .stored-fields {
-            display: none;
-            background: #0d1525;
-            border-radius: 6px;
-            padding: 15px;
-            margin-top: 15px;
-            border: 1px solid #2a3f5f;
-        }
-        
-        .stored-fields.visible {
-            display: block;
-            animation: fadeIn 0.3s ease;
-        }
-        
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(-10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        
-        .stored-title {
-            font-size: 0.8rem;
-            color: #6c8cc7;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-        
-        .stored-field {
-            display: flex;
-            justify-content: space-between;
-            padding: 5px 0;
-            font-family: 'Monaco', 'Menlo', monospace;
-            font-size: 0.85rem;
-        }
-        
-        .stored-field-key {
-            color: #8892a8;
-        }
-        
-        .stored-field-value {
-            color: #27ae60;
-        }
-        
-        .summary {
-            background: linear-gradient(135deg, #1e3a5f 0%, #16213e 100%);
-            border-radius: 12px;
-            padding: 30px;
-            text-align: center;
-            margin-bottom: 30px;
-        }
-        
-        .summary h2 {
-            color: #fff;
-            margin-bottom: 20px;
-        }
-        
-        .impact-text {
-            font-size: 1.4rem;
-            line-height: 1.6;
-        }
-        
-        .impact-highlight {
-            color: #e74c3c;
-            font-weight: 700;
-        }
-        
-        .impact-fixed {
-            color: #27ae60;
-            font-weight: 700;
-        }
-        
-        .phase-badge {
-            display: inline-block;
-            background: #34495e;
-            padding: 3px 10px;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            margin-left: 10px;
-            color: #a0a0b0;
-        }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Revenant · Rollback rehearsal</title>
+  <style>
+    :root {color-scheme:dark; font:16px/1.55 "Segoe UI",sans-serif; background:#101719; color:#f2f4ec}
+    * {box-sizing:border-box}
+    body {margin:0}
+    main {margin:auto; max-width:66rem; padding:clamp(1rem,4vw,3rem)}
+    header {display:flex; align-items:baseline; gap:1rem; border-bottom:1px solid #52615c; padding-bottom:1rem}
+    header strong {font:600 1.8rem Georgia,serif}
+    header span, .muted {color:#c0cbc5}
+    h1 {font:normal clamp(2rem,6vw,4rem)/1.04 Georgia,serif; margin:2.5rem 0 1rem; max-width:19ch}
+    .intro {max-width:60ch}
+    nav {display:flex; gap:.5rem; margin:1.5rem 0; flex-wrap:wrap}
+    button {font:inherit; cursor:pointer; padding:.5rem 1rem; background:transparent; color:inherit; border:1px solid #65766f; border-radius:.4rem}
+    button[aria-pressed="true"] {background:#e3edd6; color:#18221b}
+    .comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem}
+    article {border:1px solid #44544f; border-radius:.6rem; background:#182222; padding:1.3rem; min-width:0}
+    h2 {font-size:1.25rem; margin:0}
+    .verdict {font-weight:650; margin:.25rem 0 1rem}
+    .passed {color:#b2e1ae} .incompatible {color:#ffb49a}
+    dl {margin:0} .row {display:flex; gap:1rem; justify-content:space-between; align-items:baseline; padding:.55rem 0; border-bottom:1px solid #36453f}
+    dt {color:#c0cbc5} dd {margin:0; font-variant-numeric:tabular-nums}
+    .observed dd {font-size:1.25rem}
+    details {margin-top:1rem} summary {cursor:pointer; width:fit-content}
+    .assertions {margin-top:.75rem; overflow-x:auto}
+    table {width:100%; border-collapse:collapse; font-size:.92rem}
+    th, td {padding:.35rem .5rem; border-bottom:1px solid #36453f; text-align:left; overflow-wrap:anywhere}
+    td code {white-space:pre-wrap}
+    article dd, article small, article h2 {overflow-wrap:anywhere}
+    pre {white-space:pre-wrap; overflow-wrap:anywhere}
+    :focus-visible {outline:3px solid #ffce79; outline-offset:3px}
+  </style>
 </head>
 <body>
-    <div class="container">
-        <h1>🔄 Revenant Rollback Results</h1>
-        
-        <div class="summary">
-            <h2>Business Impact Analysis</h2>
-            <p class="impact-text">
-                A <span class="impact-highlight">$49.00 order</span> appeared as 
-                <span class="impact-highlight">$0.00</span> after rollback, 
-                but the fix restored it to 
-                <span class="impact-fixed">$49.00</span>
-            </p>
-        </div>
-        
-        <div class="comparison">
-            <!-- Failed View -->
-            <div class="panel failed">
-                <div class="panel-header">
-                    <span class="panel-title">❌ Failed Rollback (order.json)</span>
-                    <span class="verdict failed">incompatible</span>
-                </div>
-                
-                <div id="failed-cases"></div>
-            </div>
-            
-            <!-- Passed View -->
-            <div class="panel passed">
-                <div class="panel-header">
-                    <span class="panel-title">✅ Corrected Rollout (order-activate.json)</span>
-                    <span class="verdict passed">passed</span>
-                </div>
-                
-                <div id="passed-cases"></div>
-            </div>
-        </div>
-    </div>
+<main>
+  <header><strong>Revenant</strong><span>Rollback rehearsals</span></header>
+  <h1>What survives a rollback?</h1>
+  <p class="intro">Before shipping a change, let the previous release read a record the new release wrote. Compare what the customer should see with what the old service actually returns.</p>
+  <nav aria-label="Choose a rehearsal">
+    <button type="button" data-example="review" aria-pressed="false">Review your reports</button>
+    <button type="button" data-example="order" aria-pressed="true">Customer order</button>
+    <button type="button" data-example="django" aria-pressed="false">Django session</button>
+  </nav>
+  <label>Open one or two local reports <input id="report-file" type="file" accept=".json,application/json" multiple></label>
+  <p id="context" role="status"></p>
+  <section class="comparison" id="results" aria-label="Rehearsal results" aria-live="polite"></section>
+  <noscript>Enable JavaScript to inspect the recorded reports.</noscript>
+</main>
+<script src="demo/recorded-runs.js"></script>
+<script>
+  const examples = {
+    order: {
+      context: "Two releases store the order total under different field names. The prepared rollback target understands both formats.",
+      runs: [["Direct rollout", "order"], ["After preparing the reader", "order-activate"]],
+      field: "amount_minor"
+    },
+    django: {
+      context: "Django issue #31864 affected session encoding. Each rehearsal rolls back to the same 3.0.14 reader and checks whether it recovers the saved display preference.",
+      runs: [["Django 3.1.0 writer", "django-affected"], ["Django 3.1.1 writer", "django-fixed"]],
+      field: "display"
+    }
+  };
 
-    <script>
-        // Load both report files
-        Promise.all([
-            fetch('artifacts/order.json').then(r => r.json()),
-            fetch('artifacts/order-activate.json').then(r => r.json())
-        ]).then(([failedReport, passedReport]) => {
-            renderCases('failed-cases', failedReport);
-            renderCases('passed-cases', passedReport);
-        });
-        
-        function renderCases(containerId, report) {
-            const container = document.getElementById(containerId);
-            const rollbackCase = report.cases.find(c => c.name === 'rollback');
-            
-            if (!rollbackCase) {
-                container.innerHTML = '<p>No rollback case found</p>';
-                return;
-            }
-            
-            const statusClass = rollbackCase.status === 'passed' ? 'match' : 'mismatch';
-            const amountAssertion = rollbackCase.assertions.find(a => a.field === 'amount_minor');
-            
-            const expected = amountAssertion ? amountAssertion.expected : 'N/A';
-            const observed = amountAssertion ? amountAssertion.observed : 'N/A';
-            
-            container.innerHTML = `
-                <div class="case-card">
-                    <div class="case-name">
-                        Rollback Test Case
-                        <span class="phase-badge">${rollbackCase.phase}</span>
-                    </div>
-                    
-                    <div class="result-row">
-                        <span class="result-label">Expected Amount</span>
-                        <span class="result-value expected">$${(expected / 100).toFixed(2)} (${expected} cents)</span>
-                    </div>
-                    
-                    <div class="result-row">
-                        <span class="result-label">Observed Amount</span>
-                        <span class="result-value observed ${statusClass}">$${(observed / 100).toFixed(2)} (${observed} cents)</span>
-                    </div>
-                    
-                    <div class="result-row">
-                        <span class="result-label">HTTP Status</span>
-                        <span class="result-value status">${rollbackCase.expected_status}</span>
-                    </div>
-                    
-                    <div class="result-row">
-                        <span class="result-label">Verdict</span>
-                        <span class="result-value ${statusClass}">${rollbackCase.status.toUpperCase()}</span>
-                    </div>
-                    
-                    <button class="inspect-toggle" onclick="toggleStored(this)">
-                        👁️ Inspect Stored Fields
-                    </button>
-                    
-                    <div class="stored-fields">
-                        <div class="stored-title">What the Writer Persisted</div>
-                        ${Object.entries(rollbackCase.stored).map(([key, value]) => `
-                            <div class="stored-field">
-                                <span class="stored-field-key">${key}:</span>
-                                <span class="stored-field-value">${JSON.stringify(value)}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            `;
-        }
-        
-        function toggleStored(button) {
-            button.classList.toggle('active');
-            const storedDiv = button.nextElementSibling;
-            storedDiv.classList.toggle('visible');
-            button.textContent = storedDiv.classList.contains('visible') 
-                ? '👁️ Hide Stored Fields' 
-                : '👁️ Inspect Stored Fields';
-        }
-    </script>
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function row(list, label, value, className = "") {
+    const group = element("div", "");
+    group.className = "row " + className;
+    group.append(element("dt", label), element("dd", value));
+    list.append(group);
+  }
+
+  function amount(value, currency) {
+    if (!Number.isSafeInteger(value) || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) {
+      return "Unavailable";
+    }
+    const format = new Intl.NumberFormat("en-US", {style:"currency", currency});
+    return format.format(value / 10 ** format.resolvedOptions().maximumFractionDigits);
+  }
+
+  class NumericLiteral {
+    constructor(value) { this.value = value; }
+  }
+
+  function valueText(value) {
+    if (value instanceof NumericLiteral) return value.value;
+    return value === undefined ? "Unavailable" : JSON.stringify(value);
+  }
+
+  function parseReport(source) {
+    const run = JSON.parse(source, (_key, value, context) => {
+      if (typeof value !== "number") return value;
+      const literal = context?.source;
+      if (literal && literal !== JSON.stringify(value)) return new NumericLiteral(literal);
+      if (!literal && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+        return new NumericLiteral("See source JSON for exact value");
+      }
+      return value;
+    });
+    if (run?.report_version !== 1 || typeof run.scenario !== "string" ||
+        typeof run.run_id !== "string" || !/^[a-f0-9]{32}$/.test(run.run_id) ||
+        typeof run.complete !== "boolean" ||
+        !["passed", "incompatible", "inconclusive"].includes(run.verdict) ||
+        !Array.isArray(run.cases) || run.cases.length !== 4 ||
+        new Set(run.cases.map(item => item?.name)).size !== 4 ||
+        !run.cases.every(item =>
+          ["baseline_control", "candidate_control", "upgrade", "rollback"].includes(item?.name) &&
+          ["passed", "mismatch", "error", "not_run"].includes(item.status) &&
+          Array.isArray(item.assertions) && item.assertions.every(assertion =>
+            typeof assertion?.field === "string" && typeof assertion.passed === "boolean" &&
+            ["missing", "scalar", "unsupported"].includes(assertion.state)))) {
+      throw new Error("Choose a version 1 Revenant report JSON file.");
+    }
+    return run;
+  }
+
+  function assertionTable(assertions) {
+    const table = element("table", "");
+    const columns = element("tr", "");
+    for (const label of ["Field", "Expected", "Observed", "Result"]) {
+      const heading = element("th", label);
+      heading.scope = "col";
+      columns.append(heading);
+    }
+    const head = element("thead", "");
+    head.append(columns);
+    const body = element("tbody", "");
+    for (const assertion of assertions) {
+      const entry = element("tr", "");
+      const observed = assertion.state === "scalar" ? valueText(assertion.observed)
+        : assertion.state === "missing" ? "Missing" : "Unsupported value";
+      for (const value of [assertion.field, valueText(assertion.expected), observed]) {
+        const cell = element("td", "");
+        cell.append(element("code", value));
+        entry.append(cell);
+      }
+      entry.append(element("td", assertion.passed ? "Passed" : "Mismatch"));
+      body.append(entry);
+    }
+    table.append(head, body);
+    const wrapper = element("div", "");
+    wrapper.className = "assertions";
+    wrapper.append(table);
+    return wrapper;
+  }
+
+  function renderCase(item, expanded, demoField) {
+    const details = element("details", "");
+    details.open = expanded;
+    const values = element("dl", "");
+    for (const [role, image] of [["Writer", item.writer], ["Reader", item.reader]]) {
+      row(values, role, [image?.revision, image?.reference].filter(Boolean).join(" · ") || "Unavailable");
+    }
+    if (item.record_ref != null) row(values, "Record reference", item.record_ref);
+    row(values, "Expected HTTP status", item.expected_status ?? "Unavailable");
+    row(values, "Observed HTTP status", item.observed_status ?? "Unavailable");
+    details.append(element("summary", item.name.replaceAll("_", " ") + " · " + item.status.replaceAll("_", " ")));
+    details.append(values);
+    if (item.code || item.detail) {
+      details.append(element("p", [item.phase, item.code, item.detail].filter(Boolean).join(" · ")));
+    }
+    if (Array.isArray(item.cleanup_failed) && item.cleanup_failed.length) {
+      details.append(element("p", "Cleanup incomplete · " + item.cleanup_failed.join(", ")));
+    }
+    const assertion = item.assertions.find(entry => entry.field === demoField);
+    if (assertion) {
+      const currency = item.assertions.find(entry => entry.field === "currency");
+      const highlight = element("dl", "");
+      for (const side of ["expected", "observed"]) {
+        const value = assertion[side];
+        const display = side === "observed" && assertion.state !== "scalar" ? "Unavailable"
+          : demoField === "amount_minor" ? amount(value, currency?.[side]) : value;
+        row(highlight, side === "expected" ? "Expected" : "After rollback", display, side);
+      }
+      details.append(highlight);
+    }
+    if (item.assertions.length) details.append(assertionTable(item.assertions));
+    if (item.stored && typeof item.stored === "object") {
+      const record = element("details", "");
+      const fields = Object.entries(item.stored).map(([key, value]) => "  " + JSON.stringify(key) + ": " + valueText(value));
+      record.append(element("summary", "Inspect stored record"), element("pre", "{\n" + fields.join(",\n") + "\n}"));
+      details.append(record);
+    }
+    return details;
+  }
+
+  function renderRun(title, run, demoField, source) {
+    const panel = element("article", "");
+    panel.append(element("h2", title));
+    if (!run || !Array.isArray(run.cases)) {
+      panel.append(element("p", "Report unavailable"));
+      return panel;
+    }
+    const verdict = run.complete ? run.verdict : "inconclusive";
+    const badge = element("p", verdict[0].toUpperCase() + verdict.slice(1));
+    badge.className = "verdict " + verdict;
+    panel.append(badge, element("small", (source ? source + " · " : "") + "Run " + run.run_id));
+    if (run.replay_of) panel.append(element("p", "Replay of " + run.replay_of));
+    if (run.error) panel.append(element("p", [run.error.code, run.error.detail].filter(Boolean).join(" · ")));
+    const rollback = run.cases.find(c => c.name === "rollback");
+    const initial = rollback?.status === "mismatch" ? rollback
+      : run.cases.find(item => ["mismatch", "error"].includes(item.status)) ?? rollback;
+    for (const item of run.cases) {
+      panel.append(renderCase(item, item === initial, item === rollback ? demoField : undefined));
+    }
+    return panel;
+  }
+
+  let selection = 0;
+  function selectExample(name) {
+    selection++;
+    const example = examples[name];
+    document.querySelector("#report-file").value = "";
+    document.querySelector("#context").textContent = example ? "Recorded example. " + example.context
+      : "Open a report produced by Revenant, or select two to compare their evidence.";
+    const panels = example ? example.runs.map(([title, scenario]) =>
+      renderRun(title, window.revenantRuns?.[scenario], example.field)) : [];
+    document.querySelector("#results").replaceChildren(...panels);
+    for (const button of document.querySelectorAll("nav button"))
+      button.setAttribute("aria-pressed", String(button.dataset.example === name));
+  }
+
+  const picker = document.querySelector("#report-file");
+  picker.addEventListener("change", async () => {
+    const files = Array.from(picker.files);
+    if (!files.length) return;
+    const current = ++selection;
+    const results = document.querySelector("#results");
+    results.replaceChildren();
+    for (const button of document.querySelectorAll("nav button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.example === "review"));
+    }
+    const context = document.querySelector("#context");
+    if (files.length > 2) {
+      context.textContent = "Select up to two reports to compare.";
+      return;
+    }
+    context.textContent = "Reading local reports…";
+    const panels = await Promise.all(files.map(async file => {
+      try {
+        const run = parseReport(await file.text());
+        return renderRun(run.scenario, run, undefined, file.name);
+      } catch (error) {
+        const panel = element("article", "");
+        panel.append(element("h2", file.name),
+          element("p", "Report unavailable. " + (error instanceof SyntaxError ? "Check the JSON format." : error.message)));
+        return panel;
+      }
+    }));
+    if (current !== selection) return;
+    results.replaceChildren(...panels);
+    context.textContent = files.length === 1 ? "Local report" : "Local report comparison";
+  });
+
+  for (const button of document.querySelectorAll("nav button"))
+    button.addEventListener("click", () => selectExample(button.dataset.example));
+  selectExample("order");
+</script>
 </body>
 </html>

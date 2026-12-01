@@ -1,6 +1,7 @@
 """The four-case protocol and compatibility verdict."""
 
 import math
+import re
 import time
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
@@ -19,6 +20,8 @@ PLAN = (
     ("upgrade", "rollback", "candidate"),
     ("rollback", "candidate", "rollback"),
 )
+MISSING = object()
+ARRAY_INDEX = re.compile(r"0|[1-9][0-9]*")
 
 
 @dataclass
@@ -61,13 +64,26 @@ def safe_scalar(value: object) -> bool:
     return type(value) in (str, int, bool, type(None)) or (type(value) is float and math.isfinite(value))
 
 
+def select_value(body: object, selector: str) -> object:
+    if not selector.startswith("/"):
+        return body.get(selector, MISSING) if isinstance(body, dict) else MISSING
+    for part in selector[1:].split("/"):
+        key = part.replace("~1", "/").replace("~0", "~")
+        if isinstance(body, dict) and key in body:
+            body = body[key]
+        elif isinstance(body, list) and ARRAY_INDEX.fullmatch(key) and int(key) < len(body):
+            body = body[int(key)]
+        else:
+            return MISSING
+    return body
+
+
 def evaluate(response: Response, expected_status: int, oracle: dict[str, Scalar], case: CaseResult) -> None:
     case.expected_status = expected_status
     case.observed_status = response.status
-    fields = response.body if isinstance(response.body, dict) else {}
     for name, expected in sorted(oracle.items()):
-        value = fields.get(name)
-        if name not in fields:
+        value = select_value(response.body, name)
+        if value is MISSING:
             result = AssertionResult(name, expected, "missing", None, False)
         elif safe_scalar(value):
             result = AssertionResult(name, expected, "scalar", value, type(value) is type(expected) and value == expected)
@@ -100,7 +116,7 @@ def execute_case(manifest: Manifest, run_id: str, result: CaseResult, deadline: 
         response = runtime.request("POST", manifest.write.path, manifest.write.fixture)
         if response.status != manifest.write.status:
             raise ExecutionError("write_status", f"Expected write HTTP {manifest.write.status}, observed {response.status}.")
-        reference = response.body.get(manifest.write.record_ref_field) if isinstance(response.body, dict) else None
+        reference = select_value(response.body, manifest.write.record_ref_field)
         if not isinstance(reference, str) or not reference or len(reference) > 256 or not reference.isprintable():
             raise ExecutionError("record_reference", "Writer did not return a usable record reference.")
         result.record_ref = reference

@@ -1,4 +1,4 @@
-"""Run or replay a rehearsal from a local manifest."""
+"""Validate, run or replay a local rollback rehearsal."""
 
 import argparse
 import json
@@ -114,18 +114,28 @@ def _interrupt(*_: object) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="revenant", description=__doc__)
     commands = parser.add_subparsers(dest="verb", required=True)
+    validate = commands.add_parser("validate", help="validate a manifest without Docker")
+    validate.add_argument("--manifest", type=Path, required=True)
+    commands.add_parser("manifest-schema", help="print the version-1 manifest JSON Schema")
     start = commands.add_parser("run", help="rehearse a manifest")
     start.add_argument("--manifest", type=Path, required=True)
-    start.add_argument("--report", type=Path, required=True)
+    start.add_argument("--report", type=Path, help="output file (default: artifacts/runs/<run ID>.json)")
     replay = commands.add_parser("replay", help="repeat a report with its recorded inputs")
     replay.add_argument("--report", type=Path, required=True)
     replay.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.verb == "manifest-schema":
+            print(json.dumps(Manifest.model_json_schema(), indent=2))
+            return 0
+        if args.verb == "validate":
+            manifest = read_manifest(args.manifest)
+            print(f"VALID {manifest.scenario} (manifest version {manifest.version})")
+            return 0
         if args.verb == "run":
             manifest = read_manifest(args.manifest)
             output = args.report
-            if output.resolve() == args.manifest.resolve():
+            if output is not None and output.resolve() == args.manifest.resolve():
                 raise InputError("report path must differ from the input manifest")
             replay_of = None
         else:
@@ -138,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
             result = run(manifest)
         finally:
             signal.signal(signal.SIGTERM, previous_handler)
+        if output is None:
+            output = Path("artifacts/runs") / f"{result['run_id']}.json"
         save(manifest, result, output, replay_of=replay_of)
         print_result(result, output)
         return EXIT_CODES[result["verdict"]]

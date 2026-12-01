@@ -29,6 +29,8 @@ def order():
         (lambda x: x["candidate"].update(reference="candidate:latest"), "candidate.reference"),
         (lambda x: x["write"].update(path="//outside.test/"), "write.path"),
         (lambda x: x["read"].update(assertions={}), "read.assertions"),
+        (lambda x: x["read"].update(assertions={"/item~2name": True}), "read.assertions"),
+        (lambda x: x["write"].update(record_ref_field="/item~"), "write.record_ref_field"),
         (lambda x: x["read"].update(path="/orders"), "read.path"),
     ],
 )
@@ -62,6 +64,45 @@ def test_read_assertion_distinguishes_types(order, fields, state, status):
     assert result.assertions[0].state == state
     if state != "scalar":
         assert result.assertions[0].observed is None
+
+
+def test_nested_selectors_and_manifest_validation(order, tmp_path, monkeypatch, capsys):
+    order["scenario"] = "inventory"
+    order["write"]["record_ref_field"] = "/record/sku"
+    order["read"]["assertions"] = {
+        "/items/0/unit~1price": 184725,
+        "/items/0/~0available": False,
+        "/items/0/expiry": None,
+        "/items/01/expiry": None,
+        "/items/2": None,
+        "/items/0": None,
+    }
+    path = tmp_path / "inventory.yaml"
+    path.write_text(json.dumps(order), encoding="utf-8")
+    monkeypatch.setattr(cli, "run", lambda _: pytest.fail("validation started a rehearsal"))
+    assert cli.main(["validate", "--manifest", str(path)]) == 0
+    assert "VALID inventory" in capsys.readouterr().out
+    assert cli.main(["manifest-schema"]) == 0
+    schema = json.loads(capsys.readouterr().out)
+    assert schema["properties"]["version"]["const"] == 1
+    assert "assertions" in schema["$defs"]["Read"]["properties"]
+
+    manifest = parse_manifest(path.read_bytes())
+    assert runner.select_value({"record": {"sku": "P-12"}}, manifest.write.record_ref_field) == "P-12"
+    assert runner.select_value(["first"], "/0") == "first"
+    assert runner.select_value({"": "empty key"}, "/") == "empty key"
+    result = CaseResult("rollback", manifest.candidate, manifest.rollback)
+    evaluate(Response(200, {"items": [{"unit/price": 184725, "~available": False, "expiry": None}]}),
+             200, manifest.read.assertions, result)
+    assertions = {item.field: (item.state, item.observed, item.passed) for item in result.assertions}
+    assert assertions == {
+        "/items/0/unit~1price": ("scalar", 184725, True),
+        "/items/0/~0available": ("scalar", False, True),
+        "/items/0/expiry": ("scalar", None, True),
+        "/items/01/expiry": ("missing", None, False),
+        "/items/2": ("missing", None, False),
+        "/items/0": ("unsupported", None, False),
+    }
 
 
 def test_case_matrix_retains_mismatch_when_later_execution_fails(order, monkeypatch):
@@ -125,6 +166,29 @@ def test_control_mismatch_has_priority_over_cross_version_mismatch(order):
     assert verdict_for(cases) == "inconclusive"
 
 
+def test_default_report_path_is_fresh_and_replayable_after_preflight_failure(order, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    manifest = tmp_path / "order.json"
+    manifest.write_text(json.dumps(order))
+
+    def unavailable(*_):
+        raise ExecutionError("engine_unavailable", "Test engine unavailable.")
+
+    monkeypatch.setattr(runner, "preflight", unavailable)
+    for _ in range(2):
+        assert cli.main(["run", "--manifest", str(manifest)]) == 2
+
+    output_dir = tmp_path / "artifacts/runs"
+    reports = [path for path in output_dir.glob("*.json") if not path.name.startswith("inputs-")]
+    assert len(reports) == 2
+    for path in reports:
+        report = json.loads(path.read_bytes())
+        assert report["run_id"] == path.stem
+        assert report["verdict"] == "inconclusive"
+        assert report["error"]["code"] == "engine_unavailable"
+        assert cli.load_replay(path)[1] == path.stem
+
+
 def test_replay_checks_the_bundle_digest_and_round_trips_json_numbers(order, tmp_path, monkeypatch):
     order["write"]["fixture"]["small_number"] = 1e-7
     manifest = parse_manifest(json.dumps(order).encode())
@@ -185,3 +249,26 @@ def test_django_comparison_changes_only_candidate_identity_and_scenario_label():
         "3.0.14": BASE_IMAGE, "3.1": CANDIDATE_IMAGE, "3.1.1": {"reference": "sha256:" + "3" * 64},
     })
     assert {key for key in affected if affected[key] != fixed[key]} == {"scenario", "candidate"}
+
+
+@pytest.mark.skipif("REVENANT_DOCKER_TESTS" not in os.environ, reason="Requires built Linux fixture images")
+def test_custom_fixture_uses_its_own_values_in_a_live_run(tmp_path):
+    source = Path(os.environ["REVENANT_DOCKER_TESTS"]) / "scenarios/order-activate.yaml"
+    manifest = parse_manifest(source.read_bytes()).model_dump(mode="json")
+    manifest["scenario"] = "custom-aud-order"
+    manifest["write"].update(
+        record_ref_field="/id",
+        fixture={"id": "R-784", "amount_minor": 184725, "currency": "AUD"},
+    )
+    manifest["read"]["assertions"] = {"/id": "R-784", "/amount_minor": 184725, "/currency": "AUD"}
+    path = tmp_path / "custom-order.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    report_path = tmp_path / "custom-order-report.json"
+    assert cli.main(["run", "--manifest", str(path), "--report", str(report_path)]) == 0
+    report = json.loads(report_path.read_bytes())
+    assert report["scenario"] == "custom-aud-order"
+    assert all(case["status"] == "passed" for case in report["cases"])
+    rollback = report["cases"][-1]
+    assert rollback["record_ref"] == "R-784"
+    assert rollback["stored"] == {"id": "R-784", "amount_minor": 184725, "currency": "AUD"}
+    assert {item["field"]: item["observed"] for item in rollback["assertions"]} == manifest["read"]["assertions"]
