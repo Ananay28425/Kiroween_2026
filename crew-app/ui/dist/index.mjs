@@ -5,7 +5,7 @@ export function mount(container) {
   const document = container.ownerDocument;
   const host = document.createElement("div");
   const shadow = host.attachShadow({mode: "open"});
-  shadow.innerHTML = "<style>\n    :host {color-scheme:dark; font:16px/1.55 \"Segoe UI\",sans-serif; background:#101719; color:#f2f4ec}\n    * {box-sizing:border-box}\n    :host {display:block; min-height:100%}\n    main {margin:auto; max-width:66rem; padding:clamp(1rem,4vw,3rem)}\n    header {display:flex; align-items:baseline; gap:1rem; border-bottom:1px solid #52615c; padding-bottom:1rem}\n    header strong {font:600 1.8rem Georgia,serif}\n    header span, .muted {color:#c0cbc5}\n    h1 {font:normal clamp(2rem,6vw,4rem)/1.04 Georgia,serif; margin:2.5rem 0 1rem; max-width:19ch}\n    .intro {max-width:60ch}\n    nav {display:flex; gap:.5rem; margin:1.5rem 0; flex-wrap:wrap}\n    button {font:inherit; cursor:pointer; padding:.5rem 1rem; background:transparent; color:inherit; border:1px solid #65766f; border-radius:.4rem}\n    button[aria-pressed=\"true\"] {background:#e3edd6; color:#18221b}\n    .comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem}\n    article {border:1px solid #44544f; border-radius:.6rem; background:#182222; padding:1.3rem; min-width:0}\n    h2 {font-size:1.25rem; margin:0}\n    .verdict {font-weight:650; margin:.25rem 0 1rem}\n    .passed {color:#b2e1ae} .incompatible {color:#ffb49a}\n    dl {margin:0} .row {display:flex; gap:1rem; justify-content:space-between; align-items:baseline; padding:.55rem 0; border-bottom:1px solid #36453f}\n    dt {color:#c0cbc5} dd {margin:0; font-variant-numeric:tabular-nums}\n    .observed dd {font-size:1.25rem}\n    details {margin-top:1rem} summary {cursor:pointer; width:fit-content}\n    .assertions {margin-top:.75rem; overflow-x:auto}\n    table {width:100%; border-collapse:collapse; font-size:.92rem}\n    th, td {padding:.35rem .5rem; border-bottom:1px solid #36453f; text-align:left; overflow-wrap:anywhere}\n    td code {white-space:pre-wrap}\n    article dd, article small, article h2 {overflow-wrap:anywhere}\n    pre {white-space:pre-wrap; overflow-wrap:anywhere}\n    :focus-visible {outline:3px solid #ffce79; outline-offset:3px}\n  </style>\n<main>\n  <header><strong>Revenant</strong><span>Rollback rehearsals</span></header>\n  <h1>What survives a rollback?</h1>\n  <p class=\"intro\">Before shipping a change, let the previous release read a record the new release wrote. Compare what the customer should see with what the old service actually returns.</p>\n  <nav aria-label=\"Choose a rehearsal\">\n    <button type=\"button\" data-example=\"review\" aria-pressed=\"false\">Review your reports</button>\n    <button type=\"button\" data-example=\"order\" aria-pressed=\"true\">Customer order</button>\n    <button type=\"button\" data-example=\"django\" aria-pressed=\"false\">Django session</button>\n  </nav>\n  <label>Open one or two local reports <input id=\"report-file\" type=\"file\" accept=\".json,application/json\" multiple></label>\n  <p id=\"context\" role=\"status\"></p>\n  <section class=\"comparison\" id=\"results\" aria-label=\"Rehearsal results\" aria-live=\"polite\"></section>\n  <noscript>Enable JavaScript to inspect the recorded reports.</noscript>\n</main>";
+  shadow.innerHTML = "<style>\n    :host {color-scheme:dark; font:16px/1.55 \"Segoe UI\",sans-serif; background:#101719; color:#f2f4ec}\n    * {box-sizing:border-box}\n    :host {display:block; min-height:100%}\n    main {margin:auto; max-width:66rem; padding:clamp(1rem,4vw,3rem)}\n    header {display:flex; align-items:baseline; gap:1rem; border-bottom:1px solid #52615c; padding-bottom:1rem}\n    header strong {font:600 1.8rem Georgia,serif}\n    header span, .muted {color:#c0cbc5}\n    h1 {font:normal clamp(2rem,6vw,4rem)/1.04 Georgia,serif; margin:2.5rem 0 1rem; max-width:19ch}\n    .intro {max-width:60ch}\n    nav {display:flex; gap:.5rem; margin:1.5rem 0; flex-wrap:wrap}\n    button {font:inherit; cursor:pointer; padding:.5rem 1rem; background:transparent; color:inherit; border:1px solid #65766f; border-radius:.4rem}\n    button[aria-pressed=\"true\"] {background:#e3edd6; color:#18221b}\n    .comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem}\n    article {border:1px solid #44544f; border-radius:.6rem; background:#182222; padding:1.3rem; min-width:0}\n    h2 {font-size:1.25rem; margin:0}\n    .verdict {font-weight:650; margin:.25rem 0 1rem}\n    .passed {color:#b2e1ae} .incompatible {color:#ffb49a}\n    dl {margin:0} .row {display:flex; gap:1rem; justify-content:space-between; align-items:baseline; padding:.55rem 0; border-bottom:1px solid #36453f}\n    dt {color:#c0cbc5} dd {margin:0; font-variant-numeric:tabular-nums}\n    .observed dd {font-size:1.25rem}\n    details {margin-top:1rem} summary {cursor:pointer; width:fit-content}\n    .assertions {margin-top:.75rem; overflow-x:auto}\n    table {width:100%; border-collapse:collapse; font-size:.92rem}\n    th, td {padding:.35rem .5rem; border-bottom:1px solid #36453f; text-align:left; overflow-wrap:anywhere}\n    td code {white-space:pre-wrap}\n    article dd, article small, article h2 {overflow-wrap:anywhere}\n    pre {white-space:pre-wrap; overflow-wrap:anywhere}\n    :focus-visible {outline:3px solid #ffce79; outline-offset:3px}\n  </style>\n<main>\n  <header><strong>Revenant</strong><span>Rollback rehearsals</span></header>\n  <h1>What survives a rollback?</h1>\n  <p class=\"intro\">Before shipping a change, let the previous release read a record the new release wrote. Compare what the customer should see with what the old service actually returns.</p>\n  <nav aria-label=\"Choose a rehearsal\">\n    <button type=\"button\" data-example=\"review\" aria-pressed=\"false\">Review your reports</button>\n    <button type=\"button\" data-example=\"order\" aria-pressed=\"true\">Customer order</button>\n    <button type=\"button\" data-example=\"django\" aria-pressed=\"false\">Django session</button>\n  </nav>\n  <label>Open one or two local reports <input id=\"report-file\" type=\"file\" accept=\".json,application/json\" multiple></label>\n  <p id=\"context\" role=\"status\"></p>\n  <section id=\"changes\" aria-label=\"Comparison of rehearsal evidence\" aria-live=\"polite\"></section>\n  <section class=\"comparison\" id=\"results\" aria-label=\"Rehearsal results\" aria-live=\"polite\"></section>\n  <noscript>Enable JavaScript to inspect the recorded reports.</noscript>\n</main>";
   container.append(host);
   // Recorded synthetic PostgreSQL rehearsals, indexed by scenario.
   const recordedRuns = {
@@ -1115,6 +1115,49 @@ export function mount(container) {
       return panel;
     }
 
+    function compareEvidence(left, right) {
+      const section = shadow.querySelector("#changes");
+      section.replaceChildren();
+      if (!left || !right) return;
+      const heading = element("h2", "What changed between runs?");
+      section.append(heading);
+      if (!left.complete || !right.complete || [left.verdict, right.verdict].includes("inconclusive")) {
+        section.append(element("p", "A rehearsal is inconclusive. Inspect the case evidence before comparing outcomes."));
+        return;
+      }
+      if (!left.fixture_digest || left.fixture_digest !== right.fixture_digest ||
+          !left.schema_id || left.schema_id !== right.schema_id ||
+          !left.bootstrap_digest || left.bootstrap_digest !== right.bootstrap_digest) {
+        section.append(element("p", "These runs have different or unspecified inputs. Review each result independently."));
+        return;
+      }
+      const changes = element("ul", "");
+      for (const before of left.cases) {
+        const after = right.cases.find(item => item.name === before.name);
+        if (!after) continue;
+        if (before.expected_status !== after.expected_status ||
+            before.assertions.length !== after.assertions.length ||
+            before.assertions.some(a => !after.assertions.some(b => a.field === b.field && valueText(a.expected) === valueText(b.expected)))) {
+          section.append(element("p", "The expected checks changed. Review each result independently."));
+          return;
+        }
+        if (before.observed_status !== after.observed_status) {
+          changes.append(element("li", before.name + " HTTP: " + before.observed_status + " → " + after.observed_status));
+        }
+        for (const a of before.assertions) {
+          const b = after.assertions.find(item => item.field === a.field);
+          const observed = item => item.state === "scalar" ? valueText(item.observed) : item.state;
+          if (observed(a) !== observed(b) || a.passed !== b.passed) {
+            changes.append(element("li", before.name + " · " + a.field + ": " + observed(a) + " → " +
+              observed(b) + " (" + (b.passed ? "passed" : "mismatch") + ")"));
+          }
+        }
+      }
+      section.append(element("p", left.scenario + " (" + left.run_id.slice(0, 8) + ") → " +
+        right.scenario + " (" + right.run_id.slice(0, 8) + ")"));
+      section.append(changes.childElementCount ? changes : element("p", "Same observed HTTP statuses and checked values."));
+    }
+
     let selection = 0;
     function selectExample(name) {
       selection++;
@@ -1125,6 +1168,7 @@ export function mount(container) {
       const panels = example ? example.runs.map(([title, scenario]) =>
         renderRun(title, recordedRuns?.[scenario], example.field)) : [];
       shadow.querySelector("#results").replaceChildren(...panels);
+      compareEvidence(...(example?.runs.map(([, scenario]) => recordedRuns?.[scenario]) ?? []));
       for (const button of shadow.querySelectorAll("nav button"))
         button.setAttribute("aria-pressed", String(button.dataset.example === name));
     }
@@ -1136,6 +1180,7 @@ export function mount(container) {
       const current = ++selection;
       const results = shadow.querySelector("#results");
       results.replaceChildren();
+      compareEvidence();
       for (const button of shadow.querySelectorAll("nav button")) {
         button.setAttribute("aria-pressed", String(button.dataset.example === "review"));
       }
@@ -1145,19 +1190,20 @@ export function mount(container) {
         return;
       }
       context.textContent = "Reading local reports…";
-      const panels = await Promise.all(files.map(async file => {
+      const loaded = await Promise.all(files.map(async file => {
         try {
           const run = parseReport(await file.text());
-          return renderRun(run.scenario, run, undefined, file.name);
+          return {run, panel: renderRun(run.scenario, run, undefined, file.name)};
         } catch (error) {
           const panel = element("article", "");
           panel.append(element("h2", file.name),
             element("p", "Report unavailable. " + (error instanceof SyntaxError ? "Check the JSON format." : error.message)));
-          return panel;
+          return {panel};
         }
       }));
       if (current !== selection) return;
-      results.replaceChildren(...panels);
+      results.replaceChildren(...loaded.map(item => item.panel));
+      compareEvidence(...loaded.map(item => item.run));
       context.textContent = files.length === 1 ? "Local report" : "Local report comparison";
     });
 

@@ -4,6 +4,8 @@ Review whether the previous release can still read records written by a candidat
 
 ## Install and review
 
+Open two reports to see which HTTP statuses and checked values changed between the runs. Revenant checks fixture and schema identity, bootstrap digest and expected checks before displaying field changes. The comparison names the runs in display order. Inconclusive runs retain their individual case evidence.
+
 Clone this repository and import its folder in Crew. When Crew asks whether to trust this app, review the source and grant trust for Revenant individually. The app runs locally and needs no third-party execution setting for other apps.
 
 1. In Kiro Crew, open **App Store** and install from the local directory containing this README and `app.json`.

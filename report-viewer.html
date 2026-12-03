@@ -47,6 +47,7 @@
   </nav>
   <label>Open one or two local reports <input id="report-file" type="file" accept=".json,application/json" multiple></label>
   <p id="context" role="status"></p>
+  <section id="changes" aria-label="Comparison of rehearsal evidence" aria-live="polite"></section>
   <section class="comparison" id="results" aria-label="Rehearsal results" aria-live="polite"></section>
   <noscript>Enable JavaScript to inspect the recorded reports.</noscript>
 </main>
@@ -260,6 +261,49 @@
     return panel;
   }
 
+  function compareEvidence(left, right) {
+    const section = document.querySelector("#changes");
+    section.replaceChildren();
+    if (!left || !right) return;
+    const heading = element("h2", "What changed between runs?");
+    section.append(heading);
+    if (!left.complete || !right.complete || [left.verdict, right.verdict].includes("inconclusive")) {
+      section.append(element("p", "A rehearsal is inconclusive. Inspect the case evidence before comparing outcomes."));
+      return;
+    }
+    if (!left.fixture_digest || left.fixture_digest !== right.fixture_digest ||
+        !left.schema_id || left.schema_id !== right.schema_id ||
+        !left.bootstrap_digest || left.bootstrap_digest !== right.bootstrap_digest) {
+      section.append(element("p", "These runs have different or unspecified inputs. Review each result independently."));
+      return;
+    }
+    const changes = element("ul", "");
+    for (const before of left.cases) {
+      const after = right.cases.find(item => item.name === before.name);
+      if (!after) continue;
+      if (before.expected_status !== after.expected_status ||
+          before.assertions.length !== after.assertions.length ||
+          before.assertions.some(a => !after.assertions.some(b => a.field === b.field && valueText(a.expected) === valueText(b.expected)))) {
+        section.append(element("p", "The expected checks changed. Review each result independently."));
+        return;
+      }
+      if (before.observed_status !== after.observed_status) {
+        changes.append(element("li", before.name + " HTTP: " + before.observed_status + " → " + after.observed_status));
+      }
+      for (const a of before.assertions) {
+        const b = after.assertions.find(item => item.field === a.field);
+        const observed = item => item.state === "scalar" ? valueText(item.observed) : item.state;
+        if (observed(a) !== observed(b) || a.passed !== b.passed) {
+          changes.append(element("li", before.name + " · " + a.field + ": " + observed(a) + " → " +
+            observed(b) + " (" + (b.passed ? "passed" : "mismatch") + ")"));
+        }
+      }
+    }
+    section.append(element("p", left.scenario + " (" + left.run_id.slice(0, 8) + ") → " +
+      right.scenario + " (" + right.run_id.slice(0, 8) + ")"));
+    section.append(changes.childElementCount ? changes : element("p", "Same observed HTTP statuses and checked values."));
+  }
+
   let selection = 0;
   function selectExample(name) {
     selection++;
@@ -270,6 +314,7 @@
     const panels = example ? example.runs.map(([title, scenario]) =>
       renderRun(title, window.revenantRuns?.[scenario], example.field)) : [];
     document.querySelector("#results").replaceChildren(...panels);
+    compareEvidence(...(example?.runs.map(([, scenario]) => window.revenantRuns?.[scenario]) ?? []));
     for (const button of document.querySelectorAll("nav button"))
       button.setAttribute("aria-pressed", String(button.dataset.example === name));
   }
@@ -281,6 +326,7 @@
     const current = ++selection;
     const results = document.querySelector("#results");
     results.replaceChildren();
+    compareEvidence();
     for (const button of document.querySelectorAll("nav button")) {
       button.setAttribute("aria-pressed", String(button.dataset.example === "review"));
     }
@@ -290,19 +336,20 @@
       return;
     }
     context.textContent = "Reading local reports…";
-    const panels = await Promise.all(files.map(async file => {
+    const loaded = await Promise.all(files.map(async file => {
       try {
         const run = parseReport(await file.text());
-        return renderRun(run.scenario, run, undefined, file.name);
+        return {run, panel: renderRun(run.scenario, run, undefined, file.name)};
       } catch (error) {
         const panel = element("article", "");
         panel.append(element("h2", file.name),
           element("p", "Report unavailable. " + (error instanceof SyntaxError ? "Check the JSON format." : error.message)));
-        return panel;
+        return {panel};
       }
     }));
     if (current !== selection) return;
-    results.replaceChildren(...panels);
+    results.replaceChildren(...loaded.map(item => item.panel));
+    compareEvidence(...loaded.map(item => item.run));
     context.textContent = files.length === 1 ? "Local report" : "Local report comparison";
   });
 
