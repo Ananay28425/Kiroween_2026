@@ -974,6 +974,19 @@ export function mount(container) {
               ["missing", "scalar", "unsupported"].includes(assertion.state)))) {
         throw new Error("Choose a version 1 Revenant report JSON file.");
       }
+      const interrupted = Boolean(run.error) || run.cases.some(item =>
+        ["error", "not_run"].includes(item.status) || item.cleanup_failed?.length);
+      const badControl = run.cases.some(item => item.name.endsWith("_control") && item.status !== "passed");
+      const mismatch = run.cases.some(item => item.status === "mismatch");
+      const verdict = interrupted || badControl ? "inconclusive" : mismatch ? "incompatible" : "passed";
+      if (run.complete === interrupted || run.verdict !== verdict) {
+        throw new Error("The reported verdict conflicts with the case evidence.");
+      }
+      for (const item of run.cases.filter(item => ["passed", "mismatch"].includes(item.status))) {
+        const matches = item.assertions.length > 0 && Number.isInteger(item.observed_status) &&
+          item.expected_status === item.observed_status && item.assertions.every(a => a.passed);
+        if ((item.status === "passed") !== matches) throw new Error("Inconsistent evidence in " + item.name);
+      }
       return run;
     }
 
@@ -1058,6 +1071,39 @@ export function mount(container) {
       const badge = element("p", verdict[0].toUpperCase() + verdict.slice(1));
       badge.className = "verdict " + verdict;
       panel.append(badge, element("small", (source ? source + " · " : "") + "Run " + run.run_id));
+      const notes = [];
+      for (const item of run.cases) {
+        if (item.status === "mismatch") {
+          if (item.observed_status !== item.expected_status) {
+            notes.push(item.name + " expected HTTP " + item.expected_status + ", received " + item.observed_status + ".");
+          }
+          for (const a of item.assertions.filter(a => !a.passed)) {
+            const observed = a.state === "scalar" ? valueText(a.observed) : a.state;
+            notes.push(item.name + " expected " + a.field + " = " + valueText(a.expected) + ", observed " + observed + ".");
+          }
+        }
+      }
+      const decision = verdict === "passed" ? "All four transitions passed for this fixture."
+        : verdict === "incompatible" ? "Hold this rollout. Both controls passed, but the releases disagree."
+        : "Investigate before approving this rollout. The rehearsal is inconclusive.";
+      panel.append(element("p", decision));
+      if (notes.length) panel.append(element("p", notes[0]));
+      const download = element("button", "Save release review");
+      download.type = "button";
+      download.addEventListener("click", () => {
+        const lines = [title, source || "Recorded example", "Run " + run.run_id, verdict, decision,
+          ...run.cases.map(item => item.name + ": " + item.status + " (" +
+            (item.writer?.reference ?? "unknown writer") + " → " + (item.reader?.reference ?? "unknown reader") + ")"),
+          ...notes];
+        if (run.error?.detail) lines.push(run.error.detail);
+        const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], {type:"text/plain;charset=utf-8"}));
+        const link = element("a", "");
+        link.href = url;
+        link.download = "revenant-review-" + run.run_id + ".txt";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      panel.append(download);
       if (run.replay_of) panel.append(element("p", "Replay of " + run.replay_of));
       if (run.error) panel.append(element("p", [run.error.code, run.error.detail].filter(Boolean).join(" · ")));
       const rollback = run.cases.find(c => c.name === "rollback");

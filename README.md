@@ -152,6 +152,8 @@ The Power packages the [rollback rehearsal Agent Skill](skills/rollback-rehearsa
 
 ## Revenant for Kiro Crew
 
+Download the standalone [Crew app repository](https://github.com/Ananay28425/revenant-crew). The app can save a release review with the run ID, release identities and specific mismatches for a pull request.
+
 In Kiro Crew, open **App Store**, install the local [`crew-app`](crew-app) folder containing `app.json`, enable **Revenant**, and open it from the sidebar. Choose **Open one or two local reports** and select the JSON files written by the CLI, Power, or CI. Expand each case to see writer, reader, HTTP statuses, assertions, and stored fields. The Customer order and Django session tabs open labeled recordings. [Kiro Crew installation and packaging](https://kiro.dev/docs/crew/apps/publishing/)
 
 Crew provides the review surface. Run rehearsals in your workspace or CI and bring the resulting files into Crew. The dashboard bundle reads files in the browser and reuses the standalone viewer. Run `python tools/build_crew_app.py` after changing the viewer or recordings, then check the generated output with `python tools/build_crew_app.py --check`.
