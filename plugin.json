@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "revenant",
-  "version": "0.1.0",
-  "description": "Validate service manifests, rehearse stateful rollbacks and explain evidence from the actual releases.",
+  "version": "0.2.0",
+  "description": "Run or review a rollback rehearsal and produce a release decision backed by exact case evidence.",
   "author": {"name": "Revenant contributors"},
   "keywords": ["revenant", "rollback", "roll back", "rollback rehearsal"]
 }

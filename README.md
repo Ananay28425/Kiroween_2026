@@ -1,8 +1,21 @@
 # Revenant
 
-Test a rollback before you need one. Revenant runs two service releases against disposable PostgreSQL state and checks whether each release can read data written by the other. Run it locally, from Kiro, or in CI. Review the same evidence in a browser or Kiro Crew.
+Can yesterday’s release read what today’s release wrote? Revenant rehearses that handoff using real release images and one disposable PostgreSQL database per case. The candidate commits a fixture, then the rollback target reads the same record. Revenant checks the HTTP status and the exact business values before a team ships.
 
 Built for backend engineers who change persisted data formats, release engineers and SREs who own rollback plans, and platform teams that want an executable compatibility check on pull requests.
+
+## Try the Frankenstein rehearsal
+
+Open **Customer order** in the public viewer. In the recorded rehearsal, both releases pass their own checks. After the new writer commits a $49.00 order, the old reader returns HTTP 200 with a $0.00 total. The stored record and the reader’s response are displayed separately. The prepared reader recovers $49.00. [Open the demo](https://ananay28425.github.io/Kiroween_2026/report-viewer.html)
+
+```mermaid
+flowchart LR
+    Candidate["Candidate writes the order"] --> State[("PostgreSQL retains the committed record")]
+    State --> Target["Rollback target reads after the candidate stops"]
+    Target --> Check["Expected $49.00 · Observed $0.00 · HTTP 200"]
+```
+
+Switch to **Django session** for the upstream regression. The rollback target stays at Django 3.0.14. Change the writer from 3.1.0 to 3.1.1 and watch the saved preference become readable.
 
 ## Why we built it
 
@@ -151,6 +164,8 @@ Ask Kiro, “Use Revenant to validate and rehearse `scenarios/inventory.yaml`. W
 The Power packages the [rollback rehearsal Agent Skill](skills/rollback-rehearsal/SKILL.md). Kiro calls the same CLI from the workspace and reads the report written by that invocation. The CLI determines the verdict. Kiro explains the release pair, status, observed values, and partial evidence from an inconclusive run.
 
 ## Revenant for Kiro Crew
+
+The release review page follows Crew's light or dark mode. The four-case matrix opens the evidence for each writer and reader pair. When you import reports, the Crew sidebar badge counts unique incompatible runs. Crew shows a notification when a review export is prepared.
 
 Try the [public report viewer](https://ananay28425.github.io/Kiroween_2026/report-viewer.html). Select **Django session** to see the adapter recover the saved preference after the writer upgrade. The comparison highlights the changed HTTP status and business field, with the underlying records available below.
 

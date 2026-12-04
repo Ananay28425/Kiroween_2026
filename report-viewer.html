@@ -5,47 +5,79 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Revenant · Rollback rehearsal</title>
   <style>
-    :root {color-scheme:dark; font:16px/1.55 "Segoe UI",sans-serif; background:#101719; color:#f2f4ec}
+    /* Kiro.dev's purple and neutral scales, with separate colors for verdicts. */
+    :root {
+      color-scheme:dark; font:15px/1.55 Inter, "Segoe UI", system-ui, sans-serif;
+      --page:hsl(0 0% 0%); --surface:hsl(266 14% 10%); --raised:hsl(267 13.25% 16.27%);
+      --line:hsl(267 6% 29%); --text:hsl(0 0% 96%); --muted:hsl(264 7% 78%);
+      --primary:hsl(264 100% 64%); --primary-ink:#100a18; --accent:hsl(264 100% 81%);
+      --success:#8ee6b3; --danger:#ffadb7; --warning:#ffd28c;
+      background:var(--page); color:var(--text)
+    }
+    :root[data-revenant-theme="light"] {
+      color-scheme:light; --page:hsl(260 12% 95%); --surface:#fff; --raised:hsl(264 12% 92%);
+      --line:hsl(264 7% 78%); --text:#17121e; --muted:#554d61;
+      --accent:hsl(264 64% 32%); --success:#08643f; --danger:#9e2840; --warning:#815200
+    }
     * {box-sizing:border-box}
     body {margin:0}
-    main {margin:auto; max-width:66rem; padding:clamp(1rem,4vw,3rem)}
-    header {display:flex; align-items:baseline; gap:1rem; border-bottom:1px solid #52615c; padding-bottom:1rem}
-    header strong {font:600 1.8rem Georgia,serif}
-    header span, .muted {color:#c0cbc5}
-    h1 {font:normal clamp(2rem,6vw,4rem)/1.04 Georgia,serif; margin:2.5rem 0 1rem; max-width:19ch}
-    .intro {max-width:60ch}
-    nav {display:flex; gap:.5rem; margin:1.5rem 0; flex-wrap:wrap}
-    button {font:inherit; cursor:pointer; padding:.5rem 1rem; background:transparent; color:inherit; border:1px solid #65766f; border-radius:.4rem}
-    button[aria-pressed="true"] {background:#e3edd6; color:#18221b}
-    .comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem}
-    article {border:1px solid #44544f; border-radius:.6rem; background:#182222; padding:1.3rem; min-width:0}
-    h2 {font-size:1.25rem; margin:0}
-    .verdict {font-weight:650; margin:.25rem 0 1rem}
-    .passed {color:#b2e1ae} .incompatible {color:#ffb49a}
-    dl {margin:0} .row {display:flex; gap:1rem; justify-content:space-between; align-items:baseline; padding:.55rem 0; border-bottom:1px solid #36453f}
-    dt {color:#c0cbc5} dd {margin:0; font-variant-numeric:tabular-nums}
+    main {margin:auto; max-width:86rem; padding:clamp(1rem,3.5vw,3rem)}
+    header {padding-bottom:1.2rem; border-bottom:1px solid var(--line)}
+    header strong {color:var(--accent); font-size:.96rem; font-weight:700}
+    h1 {font-size:clamp(1.8rem,4vw,3rem); line-height:1.08; letter-spacing:-.045em; margin:.42rem 0}
+    .intro {max-width:68ch; color:var(--muted); margin:.65rem 0 0}
+    .toolbar {display:flex; align-items:center; justify-content:space-between; gap:.8rem; flex-wrap:wrap; margin:1rem 0}
+    nav {display:flex; gap:.35rem; flex-wrap:wrap}
+    button {font:inherit; cursor:pointer; padding:.48rem .72rem; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:.5rem}
+    button:hover {border-color:var(--accent)}
+    button[aria-pressed="true"] {background:var(--raised); border-color:var(--accent); color:var(--accent)}
+    .file-action {position:relative; cursor:pointer; display:inline-flex; align-items:center; padding:.56rem .9rem; border-radius:.5rem; background:var(--primary); color:var(--primary-ink); font-weight:700}
+    .file-action input {position:absolute; inset:0; width:100%; opacity:0; cursor:pointer}
+    .file-action:focus-within {outline:2px solid var(--accent); outline-offset:3px}
+    #context, #changes p, article small {color:var(--muted)}
+    #changes:not(:empty) {border:1px solid var(--line); border-left:3px solid var(--primary); background:var(--surface); padding:.9rem 1rem; border-radius:.65rem; margin-bottom:1rem}
+    #changes p:last-child, #changes ul:last-child {margin-bottom:0}
+    #changes ul {padding-left:1.3rem; overflow-wrap:anywhere}
+    .comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem}
+    article {border:1px solid var(--line); border-radius:.75rem; background:var(--surface); padding:1.15rem; min-width:0}
+    h2 {font-size:1.22rem; letter-spacing:-.02em; margin:0}
+    .verdict {display:table; border:1px solid currentColor; border-radius:2rem; padding:.14rem .62rem; font-size:.83rem; font-weight:700; margin:.55rem 0}
+    .passed {color:var(--success)} .incompatible, .mismatch {color:var(--danger)}
+    .inconclusive, .error, .not_run {color:var(--warning)}
+    .case-matrix {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.38rem; margin:.85rem 0}
+    .case-matrix button {display:grid; text-align:left; align-content:start; gap:.25rem; padding:.5rem; font-size:.82rem; overflow-wrap:anywhere; background:var(--raised)}
+    .case-matrix button span {font-weight:700}
+    .case-details {padding:.55rem .7rem; border:1px solid var(--line); border-radius:.5rem}
+    article small, code, pre {font-family:"IBM Plex Mono", ui-monospace, Consolas, monospace}
+    dl {margin:0} .row {display:flex; gap:1rem; justify-content:space-between; align-items:baseline; padding:.55rem 0; border-bottom:1px solid var(--line)}
+    dt {color:var(--muted)} dd {margin:0; font-variant-numeric:tabular-nums}
     .observed dd {font-size:1.25rem}
     details {margin-top:1rem} summary {cursor:pointer; width:fit-content}
     .assertions {margin-top:.75rem; overflow-x:auto}
     table {width:100%; border-collapse:collapse; font-size:.92rem}
-    th, td {padding:.35rem .5rem; border-bottom:1px solid #36453f; text-align:left; overflow-wrap:anywhere}
+    th, td {padding:.35rem .5rem; border-bottom:1px solid var(--line); text-align:left; overflow-wrap:anywhere}
     td code {white-space:pre-wrap}
     article dd, article small, article h2 {overflow-wrap:anywhere}
     pre {white-space:pre-wrap; overflow-wrap:anywhere}
-    :focus-visible {outline:3px solid #ffce79; outline-offset:3px}
+    :focus-visible {outline:2px solid var(--accent); outline-offset:3px}
+    @media (max-width:34rem) { .case-matrix {grid-template-columns:repeat(2,minmax(0,1fr))} }
   </style>
 </head>
 <body>
 <main>
-  <header><strong>Revenant</strong><span>Rollback rehearsals</span></header>
-  <h1>What survives a rollback?</h1>
-  <p class="intro">Before shipping a change, let the previous release read a record the new release wrote. Compare what the customer should see with what the old service actually returns.</p>
-  <nav aria-label="Choose a rehearsal">
-    <button type="button" data-example="review" aria-pressed="false">Review your reports</button>
-    <button type="button" data-example="order" aria-pressed="true">Customer order</button>
-    <button type="button" data-example="django" aria-pressed="false">Django session</button>
-  </nav>
-  <label>Open one or two local reports <input id="report-file" type="file" accept=".json,application/json" multiple></label>
+  <header>
+    <strong>Revenant</strong>
+    <h1>Release review</h1>
+    <p class="intro">Check whether the previous release can read records written by the candidate.</p>
+  </header>
+  <div class="toolbar">
+    <nav aria-label="Choose rehearsal evidence">
+      <button type="button" data-example="review" aria-pressed="false">Your reports</button>
+      <button type="button" data-example="order" aria-pressed="true">Customer order</button>
+      <button type="button" data-example="django" aria-pressed="false">Django session</button>
+    </nav>
+    <label class="file-action">Open reports<input id="report-file" aria-label="Open one or two local reports" type="file" accept=".json,application/json" multiple></label>
+  </div>
   <p id="context" role="status"></p>
   <section id="changes" aria-label="Comparison of rehearsal evidence" aria-live="polite"></section>
   <section class="comparison" id="results" aria-label="Rehearsal results" aria-live="polite"></section>
@@ -168,6 +200,7 @@
 
   function renderCase(item, expanded, demoField) {
     const details = element("details", "");
+    details.className = "case-details";
     details.open = expanded;
     const values = element("dl", "");
     for (const [role, image] of [["Writer", item.writer], ["Reader", item.reader]]) {
@@ -248,6 +281,7 @@
       link.download = "revenant-review-" + run.run_id + ".txt";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      panel.dispatchEvent(new CustomEvent("revenant-review-export", {bubbles:true, composed:true}));
     });
     panel.append(download);
     if (run.replay_of) panel.append(element("p", "Replay of " + run.replay_of));
@@ -255,8 +289,25 @@
     const rollback = run.cases.find(c => c.name === "rollback");
     const initial = rollback?.status === "mismatch" ? rollback
       : run.cases.find(item => ["mismatch", "error"].includes(item.status)) ?? rollback;
+    const matrix = element("div", "");
+    matrix.className = "case-matrix";
+    matrix.setAttribute("role", "group");
+    matrix.setAttribute("aria-label", "Open evidence for a rehearsal case");
+    panel.append(matrix);
+    const labels = {baseline_control:"Baseline", candidate_control:"Candidate", upgrade:"Upgrade", rollback:"Rollback"};
     for (const item of run.cases) {
-      panel.append(renderCase(item, item === initial, item === rollback ? demoField : undefined));
+      const details = renderCase(item, item === initial, item === rollback ? demoField : undefined);
+      const button = element("button", labels[item.name]);
+      button.type = "button";
+      const state = element("span", item.status.replaceAll("_", " "));
+      state.className = item.status;
+      button.append(state);
+      button.addEventListener("click", () => {
+        details.open = true;
+        details.querySelector("summary").focus();
+      });
+      matrix.append(button);
+      panel.append(details);
     }
     return panel;
   }
@@ -305,8 +356,15 @@
   }
 
   let selection = 0;
+  function updateReviewBadge(count) {
+    document.querySelector("main").dispatchEvent(new CustomEvent("revenant-review-count", {
+      detail:count, bubbles:true, composed:true
+    }));
+  }
+
   function selectExample(name) {
     selection++;
+    updateReviewBadge(0);
     const example = examples[name];
     document.querySelector("#report-file").value = "";
     document.querySelector("#context").textContent = example ? "Recorded example. " + example.context
@@ -327,6 +385,7 @@
     const results = document.querySelector("#results");
     results.replaceChildren();
     compareEvidence();
+    updateReviewBadge(0);
     for (const button of document.querySelectorAll("nav button")) {
       button.setAttribute("aria-pressed", String(button.dataset.example === "review"));
     }
@@ -350,6 +409,8 @@
     if (current !== selection) return;
     results.replaceChildren(...loaded.map(item => item.panel));
     compareEvidence(...loaded.map(item => item.run));
+    updateReviewBadge(new Set(loaded.filter(item => item.run?.verdict === "incompatible")
+      .map(item => item.run.run_id)).size);
     context.textContent = files.length === 1 ? "Local report" : "Local report comparison";
   });
 

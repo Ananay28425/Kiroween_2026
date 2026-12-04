@@ -1,10 +1,17 @@
 {
   "name": "revenant-rollback-review",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Revenant",
   "description": "Review stateful rollback rehearsals and inspect the data behind the verdict.",
   "author": "Revenant contributors",
+  "license": "MIT",
+  "repo": "Ananay28425/revenant-crew",
   "tags": ["rollback", "release-engineering", "testing"],
+  "highlights": [
+    "Open evidence for each step of a rollback rehearsal",
+    "Compare two runs with the same fixture and expected checks",
+    "Export a release review with the verdict and image references"
+  ],
   "ui": {
     "entry": "dist/index.mjs",
     "pages": [
